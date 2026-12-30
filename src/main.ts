@@ -106,8 +106,7 @@ export default class LibcurlClient implements ProxyTransport {
     requestHeaders: RawHeaders,
     onopen: (protocol: string, extensions: string) => void,
     onmessage: (data: Blob | ArrayBuffer | string) => void,
-    onclose: (code: number, reason: string) => void,
-    onerror: (error: string) => void
+    onclose: (code: number, reason: string) => void
   ): [
       (data: Blob | ArrayBuffer | string) => void,
       (code: number, reason: string) => void,
@@ -121,16 +120,21 @@ export default class LibcurlClient implements ProxyTransport {
       headers: headersObj,
     });
 
+    // libcurl.js doesn't give the code of a close. The server echoes the page's,
+    // so after a close by the page that is the one to report.
+    let closed = { code: 1005, reason: "" };
+
     socket.binaryType = "arraybuffer";
 
     socket.onopen = (event: Event) => {
       onopen("", "");
     };
-    socket.onclose = (event: CloseEvent) => {
-      onclose(event.code, event.reason);
+    socket.onclose = () => {
+      onclose(closed.code, closed.reason);
     };
-    socket.onerror = (event: Event) => {
-      onerror("");
+    // libcurl.js calls either this or onclose, never both
+    socket.onerror = () => {
+      onclose(1006, "");
     };
     socket.onmessage = (event: MessageEvent) => {
       onmessage(event.data);
@@ -141,6 +145,7 @@ export default class LibcurlClient implements ProxyTransport {
         socket.send(data);
       },
       (code, reason) => {
+        closed = { code, reason: reason ?? "" };
         socket.close(code, reason);
       },
     ];
